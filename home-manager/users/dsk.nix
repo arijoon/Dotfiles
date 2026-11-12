@@ -5,6 +5,7 @@
   pkgs-latest,
   zmx,
   herdr,
+  pkgs-chromium,
   ...
 }:
 let
@@ -94,6 +95,7 @@ in
     ++ [
       zmx
       herdr
+      pkgs-chromium.chromium
     ];
 
   home.file.".config/herdr/config.toml".source =

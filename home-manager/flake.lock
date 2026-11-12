@@ -393,6 +393,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-chromium": {
+      "locked": {
+        "lastModified": 1794386569,
+        "narHash": "sha256-x9sADJvoVG0L6RejZB+/BB4YiGZFBZrfTlhF4uBq1tQ=",
+        "owner": "nixos",
+        "repo": "nixpkgs",
+        "rev": "d4f25a3e562008648d45bcf2d70bcc7422cad84e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nixos",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "nixpkgs-latest": {
       "locked": {
         "lastModified": 1793977579,
@@ -552,6 +568,7 @@
         "nix-src": "nix-src",
         "nixgl": "nixgl",
         "nixpkgs": "nixpkgs_4",
+        "nixpkgs-chromium": "nixpkgs-chromium",
         "nixpkgs-latest": "nixpkgs-latest",
         "nixpkgs-vopono": "nixpkgs-vopono",
         "plasma-manager": "plasma-manager",

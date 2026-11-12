@@ -13,6 +13,7 @@
     determinate-nix-src.follows = "determinate/nix";
     nixpkgs-latest.url = "github:nixos/nixpkgs/nixpkgs-unstable";
     nixpkgs-vopono.url = "github:nixos/nixpkgs/391b592eb44808b3bd0cb80bb71b63a5a118b8bb";
+    nixpkgs-chromium.url = "github:nixos/nixpkgs/nixos-unstable";
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -39,6 +40,7 @@
       nixpkgs,
       nixpkgs-latest,
       nixpkgs-vopono,
+      nixpkgs-chromium,
       determinate,
       determinate-nix-src,
       nix-src,
@@ -60,6 +62,7 @@
         config.allowUnfree = true;
       };
       pkgs-vopono = nixpkgs-vopono.legacyPackages."${system}";
+      pkgs-chromium = nixpkgs-chromium.legacyPackages."${system}";
       determinate-nix = determinate-nix-src.packages."${system}";
       nix = nix-src.packages."${system}";
 
@@ -154,6 +157,7 @@
           nix = determinate-nix.default;
           zmx = zmx.packages."${system}".default;
           herdr = herdr.packages."${system}".default;
+          inherit pkgs-chromium;
         };
       };
 
