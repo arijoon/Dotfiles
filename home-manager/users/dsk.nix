@@ -106,4 +106,13 @@ in
       eval "$(zmx completions zsh)"
     fi
   '';
+
+  xdg.configFile."pipewire/pipewire-pulse.conf.d/discord-block-source-volume.conf".text = ''
+    pulse.rules = [
+      {
+        matches = [ { application.process.binary = "Discord" } ]
+        actions = { quirks = [ block-source-volume ] }
+      }
+    ]
+  '';
 }
