@@ -204,6 +204,11 @@
         bindkey "^[[H" beginning-of-line
         bindkey "^[[F" end-of-line
 
+        # fzf-tab grabs ^I, which hides fzf's `**<TAB>` trigger. Give ^I back
+        # to fzf-completion and let it fall through to fzf-tab otherwise.
+        fzf_default_completion=fzf-tab-complete
+        bindkey '^I' fzf-completion
+
         # Auto completions using compdef must be done
         # after compinit
         # Load kubectl completions (move to local)
