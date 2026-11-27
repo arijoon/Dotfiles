@@ -193,6 +193,14 @@
         }
       '')
 
+      # Runs after oh-my-zsh (800), before plugins (900). fzf-tab records the
+      # current ^I widget as the completer it wraps; if that is fzf-completion,
+      # the fzf_default_completion=fzf-tab-complete below makes them call each
+      # other forever (FUNCNEST). Hand fzf-tab the plain completer instead.
+      (lib.mkOrder 850 ''
+        bindkey '^I' expand-or-complete
+      '')
+
       (lib.mkOrder 1000 ''
         export GPG_TTY="$TTY"
         source ${./zsh/p10k.zsh}
@@ -205,7 +213,8 @@
         bindkey "^[[F" end-of-line
 
         # fzf-tab grabs ^I, which hides fzf's `**<TAB>` trigger. Give ^I back
-        # to fzf-completion and let it fall through to fzf-tab otherwise.
+        # to fzf-completion and let it fall through to fzf-tab otherwise
+        # (fzf-tab itself wraps expand-or-complete, see the 850 block).
         fzf_default_completion=fzf-tab-complete
         bindkey '^I' fzf-completion
 
