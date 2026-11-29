@@ -20,6 +20,7 @@ in
   armanConfig.hostNvidia.enable = true;
   armanConfig.ai.ralph.enable = true;
   armanConfig.ai.nixProject.enable = true;
+  armanConfig.ai.opencode.enable = true;
   armanConfig.rootNix.flavour = "determinate";
 
   services.flameshot = {
