@@ -8,13 +8,6 @@
 let
   cfg = config.armanConfig.ai.opencode;
 
-  python = pkgs.python3.withPackages (ps: [ ps.mcp ]);
-
-  searxngMcp = pkgs.writeShellApplication {
-    name = "opencode-searxng-mcp";
-    text = ''exec ${lib.getExe python} -I ${./searxng-mcp.py} "$@"'';
-  };
-
   opencode = pkgs.writeShellApplication {
     name = "opencode";
     runtimeInputs = [ pkgs.gnugrep ];
@@ -27,7 +20,6 @@ let
         fi
       fi
       export LLAMA_SERVER
-      export SEARXNG_URL="''${SEARXNG_URL:-${cfg.searxngUrl}}"
       export OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX="''${OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX:-${toString cfg.output}}"
       exec ${lib.getExe pkgs-latest.opencode} "$@"
     '';
@@ -70,12 +62,6 @@ in
       default = 5001;
       description = "llama-server's port when $LLAMA_SERVER is unset: on vopono.host inside `with-vpn -H`, else on 127.0.0.1.";
     };
-
-    searxngUrl = lib.mkOption {
-      type = lib.types.str;
-      default = "http://127.0.0.1:8890";
-      description = "SearXNG the search tool asks when $SEARXNG_URL is unset.";
-    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -107,11 +93,6 @@ in
         agent = lib.genAttrs [ "build" "plan" "general" ] (_: {
           prompt = builtins.readFile ./prompt.md;
         });
-        mcp.searxng = {
-          type = "local";
-          command = [ (lib.getExe searxngMcp) ];
-          environment.SEARXNG_URL = "{env:SEARXNG_URL}";
-        };
       };
     };
   };
