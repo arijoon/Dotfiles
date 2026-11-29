@@ -6,6 +6,8 @@ landrun
 librewolf
 magic-wormhole
 mpv
+opencode
+opentrack
 rclone
 samba
 veracrypt
