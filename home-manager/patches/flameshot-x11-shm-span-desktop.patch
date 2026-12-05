@@ -1,0 +1,303 @@
+diff --color -ruN a/src/CMakeLists.txt b/src/CMakeLists.txt
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -203,6 +203,12 @@
+ )
+ endif()
+ 
++if (UNIX AND NOT APPLE)
++  find_package(PkgConfig REQUIRED)
++  pkg_check_modules(XCB_SHM REQUIRED IMPORTED_TARGET xcb xcb-shm)
++  target_link_libraries(flameshot PkgConfig::XCB_SHM)
++endif()
++
+ if (USE_KDSINGLEAPPLICATION)
+   message(STATUS "KDSingleApplication is used!")
+   add_compile_definitions(USE_KDSINGLEAPPLICATION=1)
+diff --color -ruN a/src/utils/screengrabber.cpp b/src/utils/screengrabber.cpp
+--- a/src/utils/screengrabber.cpp
++++ b/src/utils/screengrabber.cpp
+@@ -36,6 +36,14 @@
+ #include <QUuid>
+ #endif
+ 
++#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
++#include <cstdlib>
++#include <sys/ipc.h>
++#include <sys/shm.h>
++#include <xcb/shm.h>
++#include <xcb/xcb.h>
++#endif
++
+ bool ScreenGrabber::m_monitorSelectionActive = false;
+ 
+ ScreenGrabber::ScreenGrabber(QObject* parent)
+@@ -855,6 +863,144 @@
+     return desktop;
+ }
+ 
++QPixmap ScreenGrabber::x11ShmScreenshot()
++{
++#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
++    auto* x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
++    xcb_connection_t* conn = x11 ? x11->connection() : nullptr;
++    if (conn == nullptr) {
++        return QPixmap();
++    }
++
++    const QList<QScreen*> screens = QGuiApplication::screens();
++    if (screens.isEmpty()) {
++        return QPixmap();
++    }
++    QRect totalGeom;
++    for (QScreen* s : screens) {
++        totalGeom = totalGeom.united(s->geometry());
++    }
++    const qreal dpr = screens.first()->devicePixelRatio();
++
++    const xcb_query_extension_reply_t* shmExt =
++      xcb_get_extension_data(conn, &xcb_shm_id);
++    if (shmExt == nullptr || !shmExt->present) {
++        return QPixmap();
++    }
++
++    const xcb_setup_t* setup = xcb_get_setup(conn);
++    if (setup->image_byte_order != XCB_IMAGE_ORDER_LSB_FIRST) {
++        return QPixmap();
++    }
++    xcb_screen_t* root = xcb_setup_roots_iterator(setup).data;
++    if (root == nullptr ||
++        (root->root_depth != 24 && root->root_depth != 32)) {
++        return QPixmap();
++    }
++
++    bool bpp32 = false;
++    for (auto it = xcb_setup_pixmap_formats_iterator(setup); it.rem;
++         xcb_format_next(&it)) {
++        if (it.data->depth == root->root_depth &&
++            it.data->bits_per_pixel == 32) {
++            bpp32 = true;
++        }
++    }
++    if (!bpp32) {
++        return QPixmap();
++    }
++
++    bool rgbVisual = false;
++    for (auto d = xcb_screen_allowed_depths_iterator(root); d.rem && !rgbVisual;
++         xcb_depth_next(&d)) {
++        for (auto v = xcb_depth_visuals_iterator(d.data); v.rem;
++             xcb_visualtype_next(&v)) {
++            if (v.data->visual_id == root->root_visual) {
++                rgbVisual = v.data->red_mask == 0xff0000 &&
++                            v.data->green_mask == 0x00ff00 &&
++                            v.data->blue_mask == 0x0000ff;
++                break;
++            }
++        }
++    }
++    if (!rgbVisual) {
++        return QPixmap();
++    }
++
++    const QRect rootRect(0, 0, root->width_in_pixels, root->height_in_pixels);
++    const QRect nativeRect = QRect(qRound(totalGeom.x() * dpr),
++                                   qRound(totalGeom.y() * dpr),
++                                   qRound(totalGeom.width() * dpr),
++                                   qRound(totalGeom.height() * dpr))
++                               .intersected(rootRect);
++    if (nativeRect.isEmpty()) {
++        return QPixmap();
++    }
++
++    const int w = nativeRect.width();
++    const int h = nativeRect.height();
++    const size_t size = size_t(w) * size_t(h) * 4;
++
++    const int shmid = shmget(IPC_PRIVATE, size, IPC_CREAT | 0600);
++    if (shmid < 0) {
++        return QPixmap();
++    }
++    void* addr = shmat(shmid, nullptr, 0);
++    if (addr == reinterpret_cast<void*>(-1)) {
++        shmctl(shmid, IPC_RMID, nullptr);
++        return QPixmap();
++    }
++
++    const xcb_shm_seg_t seg = xcb_generate_id(conn);
++    xcb_generic_error_t* err =
++      xcb_request_check(conn, xcb_shm_attach_checked(conn, seg, shmid, 0));
++    shmctl(shmid, IPC_RMID, nullptr);
++    if (err != nullptr) {
++        free(err);
++        shmdt(addr);
++        return QPixmap();
++    }
++
++    QPixmap result;
++    xcb_shm_get_image_reply_t* reply = xcb_shm_get_image_reply(
++      conn,
++      xcb_shm_get_image(conn,
++                        root->root,
++                        int16_t(nativeRect.x()),
++                        int16_t(nativeRect.y()),
++                        uint16_t(w),
++                        uint16_t(h),
++                        ~0u,
++                        XCB_IMAGE_FORMAT_Z_PIXMAP,
++                        seg,
++                        0),
++      &err);
++
++    if (reply != nullptr && err == nullptr) {
++        QImage image(w, h, QImage::Format_RGB32);
++        const auto* src = static_cast<const quint32*>(addr);
++        for (int y = 0; y < h; ++y) {
++            auto* dst = reinterpret_cast<quint32*>(image.scanLine(y));
++            const quint32* row = src + size_t(y) * size_t(w);
++            for (int x = 0; x < w; ++x) {
++                dst[x] = row[x] | 0xff000000u;
++            }
++        }
++        result = QPixmap::fromImage(std::move(image));
++        result.setDevicePixelRatio(dpr);
++    }
++    free(reply);
++    free(err);
++
++    xcb_shm_detach(conn, seg);
++    xcb_flush(conn);
++    shmdt(addr);
++    return result;
++#else
++    return QPixmap();
++#endif
++}
++
+ QPixmap ScreenGrabber::x11LegacyScreenshot()
+ {
+     const QList<QScreen*> screens = QGuiApplication::screens();
+@@ -863,6 +1009,11 @@
+         return QPixmap();
+     }
+ 
++    QPixmap shm = x11ShmScreenshot();
++    if (!shm.isNull()) {
++        return shm;
++    }
++
+     if (screens.size() == 1) {
+         QScreen* screen = screens.first();
+         QPixmap p = screen->grabWindow(0);
+diff --color -ruN a/src/utils/screengrabber.h b/src/utils/screengrabber.h
+--- a/src/utils/screengrabber.h
++++ b/src/utils/screengrabber.h
+@@ -51,6 +51,7 @@
+     void setHighlightedMonitorPreview(int previewIndex);
+     QPixmap cropToMonitor(const QPixmap& fullScreenshot, int monitorIndex);
+     QPixmap windowsScreenshot(int wid);
++    QPixmap x11ShmScreenshot();
+     QPixmap x11LegacyScreenshot();
+     QPixmap unixScreenshot(bool& ok);
+ 
+diff --color -ruN a/src/widgets/capture/capturewidget.cpp b/src/widgets/capture/capturewidget.cpp
+--- a/src/widgets/capture/capturewidget.cpp
++++ b/src/widgets/capture/capturewidget.cpp
+@@ -47,6 +47,15 @@
+ 
+ auto const MOUSE_WHEEL_TRESHOLD = 60;
+ 
++static QRect spannedDesktopGeometry()
++{
++    QRect geometry;
++    for (QScreen* const screen : QGuiApplication::screens()) {
++        geometry = geometry.united(screen->geometry());
++    }
++    return geometry;
++}
++
+ // CaptureWidget is the main component used to capture the screen. It contains
+ // an area of selection with its respective buttons.
+ 
+@@ -121,8 +130,13 @@
+         } else {
+             preSelectedMonitor = -1;
+         }
++#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
++        m_spanDesktop =
++          !DesktopInfo().waylandDetected() && preSelectedMonitor < 0;
++#endif
+         m_context.screenshot =
+-          grabber.grabEntireDesktop(ok, preSelectedMonitor);
++          m_spanDesktop ? grabber.grabFullDesktop(ok)
++                        : grabber.grabEntireDesktop(ok, preSelectedMonitor);
+         if (!ok) {
+             // Error already logged in ScreenGrabber
+             this->close();
+@@ -177,7 +191,7 @@
+ #else
+ // Call cmake with -DFLAMESHOT_DEBUG_CAPTURE=ON to enable easier debugging
+ #if !defined(FLAMESHOT_DEBUG_CAPTURE)
+-        if (DesktopInfo().waylandDetected()) {
++        if (DesktopInfo().waylandDetected() || m_spanDesktop) {
+             setWindowFlags(Qt::BypassWindowManagerHint |
+                            Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint |
+                            Qt::Tool);
+@@ -189,23 +203,35 @@
+         }
+ #endif
+ 
+-        // Always display on the selected screen (not spanning entire desktop)
+-        if (selectedScreen == nullptr) {
+-            selectedScreen = QGuiApplication::primaryScreen();
+-        }
+-        QRect screenGeom = selectedScreen->geometry();
+-        move(screenGeom.topLeft());
+-        resize(screenGeom.size());
++        if (m_spanDesktop) {
++            const QRect desktopGeom = spannedDesktopGeometry();
++            move(desktopGeom.topLeft());
++            resize(desktopGeom.size());
++            m_selectedScreen = nullptr;
++        } else {
++            // Always display on the selected screen (not spanning entire desktop)
++            if (selectedScreen == nullptr) {
++                selectedScreen = QGuiApplication::primaryScreen();
++            }
++            QRect screenGeom = selectedScreen->geometry();
++            move(screenGeom.topLeft());
++            resize(screenGeom.size());
+ 
+-        if (selectedScreen != nullptr && windowHandle()) {
+-            windowHandle()->setScreen(selectedScreen);
++            if (selectedScreen != nullptr && windowHandle()) {
++                windowHandle()->setScreen(selectedScreen);
++            }
++            m_selectedScreen = selectedScreen;
+         }
+-        m_selectedScreen = selectedScreen;
+ #endif
+     }
+ 
+     QVector<QRect> areas;
+-    if (m_context.fullscreen) {
++    if (m_context.fullscreen && m_spanDesktop) {
++        const QPoint origin = spannedDesktopGeometry().topLeft();
++        for (QScreen* const screen : QGuiApplication::screens()) {
++            areas.append(screen->geometry().translated(-origin));
++        }
++    } else if (m_context.fullscreen) {
+         // Always display on a single screen, normalized to (0, 0)
+         QScreen* screenForAreas = selectedScreen;
+         if (!screenForAreas) {
+diff --color -ruN a/src/widgets/capture/capturewidget.h b/src/widgets/capture/capturewidget.h
+--- a/src/widgets/capture/capturewidget.h
++++ b/src/widgets/capture/capturewidget.h
+@@ -164,6 +164,7 @@
+     // Context information
+     CaptureContext m_context;
+     QScreen* m_selectedScreen = nullptr;
++    bool m_spanDesktop = false;
+ 
+     // Main ui color
+     QColor m_uiColor;

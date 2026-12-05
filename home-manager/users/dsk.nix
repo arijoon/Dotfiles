@@ -25,7 +25,11 @@ in
 
   services.flameshot = {
     enable = true;
-    package = pkgs-latest.flameshot;
+    package = pkgs-latest.flameshot.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ../patches/flameshot-x11-shm-span-desktop.patch ];
+      nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs-latest.pkg-config ];
+      buildInputs = old.buildInputs ++ [ pkgs-latest.libxcb ];
+    });
   };
 
   programs.git = {
