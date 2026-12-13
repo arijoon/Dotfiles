@@ -1,0 +1,21 @@
+diff -ru a/src/config.rs b/src/config.rs
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -14,6 +14,7 @@
+ const RELATIVE_CONFIG_DIR: &str = "spotify-adblock";
+ const CONFIG_NAME: &str = "config.toml";
+ const GLOBAL_CONFIG_DIR: &str = "/etc";
++const CONFIG_ENV_VAR: &str = "SPOTIFY_ADBLOCK_CONFIG";
+ 
+ fn load_config() -> Config {
+     let config_path = find_config().expect("Failed to find config.");
+@@ -26,6 +27,9 @@
+ }
+ 
+ fn find_config() -> Option<PathBuf> {
++    if let Some(config_path) = std::env::var_os(CONFIG_ENV_VAR) {
++        return Some(PathBuf::from(config_path));
++    }
+     let relative_config_path = PathBuf::from(RELATIVE_CONFIG_DIR).join(CONFIG_NAME);
+     [dirs::config_dir(), Some(PathBuf::from(GLOBAL_CONFIG_DIR))]
+         .into_iter()

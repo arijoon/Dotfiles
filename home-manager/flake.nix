@@ -76,6 +76,7 @@
         ./network.nix
         ./mpv.nix
         ./opentrack.nix
+        ./spotify.nix
         ./ai
       ];
 

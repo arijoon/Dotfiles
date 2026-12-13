@@ -17,6 +17,7 @@ in
 
   armanConfig.mpv.enable = true;
   armanConfig.opentrack.enable = true;
+  armanConfig.spotify.enable = true;
   armanConfig.hostNvidia.enable = true;
   armanConfig.ai.ralph.enable = true;
   armanConfig.ai.nixProject.enable = true;
