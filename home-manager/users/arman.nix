@@ -38,6 +38,7 @@
         (librewolf.override {
           nativeMessagingHosts = [ keepassxc ];
         })
+        keepassxc
         # fhs: extensions ship generic Linux binaries (rust-analyzer, C#, ...)
         vscode.fhs
       ];
