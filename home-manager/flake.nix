@@ -77,6 +77,7 @@
         ./mpv.nix
         ./opentrack.nix
         ./spotify.nix
+        ./mouse-dpi.nix
         ./ai
       ];
 

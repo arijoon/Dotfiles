@@ -1,0 +1,18 @@
+state=/run/mouse-dpid/state
+connected=""
+dpi=""
+
+if [ -r "$state" ]; then
+  while IFS='=' read -r key value; do
+    case "$key" in
+    connected) connected=$value ;;
+    dpi) dpi=$value ;;
+    esac
+  done <"$state"
+fi
+
+if [ "$connected" = yes ] && [ -n "$dpi" ]; then
+  echo "$dpi DPI"
+else
+  echo "? DPI"
+fi

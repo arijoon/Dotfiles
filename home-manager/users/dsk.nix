@@ -22,6 +22,7 @@ in
   armanConfig.ai.ralph.enable = true;
   armanConfig.ai.nixProject.enable = true;
   armanConfig.ai.opencode.enable = true;
+  armanConfig.mouseDpi.enable = true;
   armanConfig.rootNix.flavour = "determinate";
 
   services.flameshot = {
